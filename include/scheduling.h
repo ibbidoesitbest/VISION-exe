@@ -23,6 +23,7 @@ namespace CpuCore {
     void run();
 
     ScheduleResult runFCFS(std::vector<Process> processes);
+    ScheduleResult runSJF(std::vector<Process> processes);
     void printGanttChart(const std::vector<GanttSegment>& timeline);
     void printResultsTable(const ScheduleResult& result);
 

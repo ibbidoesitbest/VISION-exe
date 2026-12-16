@@ -122,6 +122,72 @@ namespace CpuCore {
         return result;
     }
 
+    ScheduleResult runSJF(std::vector<Process> processes) {
+        ScheduleResult result;
+        if (processes.empty()) {
+            return result;
+        }
+
+        const std::size_t n = processes.size();
+        std::vector<bool> done(n, false);
+        std::size_t completedCount = 0;
+        int currentTime = 0;
+        long long totalWT = 0;
+        long long totalTAT = 0;
+
+        while (completedCount < n) {
+            int bestIdx = -1;
+            int earliestNextArrival = std::numeric_limits<int>::max();
+
+            for (std::size_t i = 0; i < n; ++i) {
+                if (done[i]) {
+                    continue;
+                }
+                if (processes[i].arrivalTime <= currentTime) {
+                    const int idx = static_cast<int>(i);
+                    if (bestIdx == -1 ||
+                        processes[idx].burstTime < processes[bestIdx].burstTime ||
+                        (processes[idx].burstTime == processes[bestIdx].burstTime &&
+                         (processes[idx].arrivalTime < processes[bestIdx].arrivalTime ||
+                          (processes[idx].arrivalTime == processes[bestIdx].arrivalTime &&
+                           processes[idx].id < processes[bestIdx].id)))) {
+                        bestIdx = idx;
+                    }
+                } else {
+                    earliestNextArrival = std::min(earliestNextArrival, processes[i].arrivalTime);
+                }
+            }
+
+            if (bestIdx == -1) {
+                result.timeline.push_back({"IDLE", currentTime, earliestNextArrival, true});
+                currentTime = earliestNextArrival;
+                continue;
+            }
+
+            auto& p = processes[static_cast<std::size_t>(bestIdx)];
+            const int startTime = currentTime;
+            const int completionTime = startTime + p.burstTime;
+
+            p.turnaroundTime = completionTime - p.arrivalTime;
+            p.waitingTime = p.turnaroundTime - p.burstTime;
+            p.remainingTime = 0;
+
+            totalWT += p.waitingTime;
+            totalTAT += p.turnaroundTime;
+
+            result.timeline.push_back({p.name, startTime, completionTime, false});
+            currentTime = completionTime;
+            done[static_cast<std::size_t>(bestIdx)] = true;
+            ++completedCount;
+        }
+
+        const auto count = static_cast<double>(n);
+        result.avgWaitingTime = static_cast<double>(totalWT) / count;
+        result.avgTurnaroundTime = static_cast<double>(totalTAT) / count;
+        result.processes = std::move(processes);
+        return result;
+    }
+
     void printGanttChart(const std::vector<GanttSegment>& timeline) {
         if (timeline.empty()) {
             std::cout << UI::YELLOW << "No timeline data to display.\n" << UI::RESET;
@@ -234,16 +300,19 @@ namespace CpuCore {
 
             choice = readIntInRange("Select algorithm (0-4): ", 0, 4);
 
+            auto runAndDisplay = [](ScheduleResult (*scheduler)(std::vector<Process>)) {
+                auto processes = loadProcessesMenu();
+                const ScheduleResult result = scheduler(std::move(processes));
+                printGanttChart(result.timeline);
+                printResultsTable(result);
+            };
+
             switch (choice) {
-                case 1: {
-                    auto processes = loadProcessesMenu();
-                    const ScheduleResult result = runFCFS(std::move(processes));
-                    printGanttChart(result.timeline);
-                    printResultsTable(result);
+                case 1:
+                    runAndDisplay(runFCFS);
                     break;
-                }
                 case 2:
-                    std::cout << UI::YELLOW << "SJF (Non-Preemptive) — coming next after FCFS verification.\n\n" << UI::RESET;
+                    runAndDisplay(runSJF);
                     break;
                 case 3:
                     std::cout << UI::YELLOW << "Priority Scheduling: Coming in Week 2.\n\n" << UI::RESET;
