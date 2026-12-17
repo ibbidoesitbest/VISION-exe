@@ -39,10 +39,17 @@ namespace SyncCore {
     }
     void run() {
         UI::printModuleHeader("NEURAL SYNC // THREAD SYNCHRONIZATION",
-                              "Initializing concurrent neural workers.");
+                              "Concurrent updates can corrupt the shared operation count.");
 
         constexpr int workerCount = 4;
         constexpr int incrementsPerWorker = 10000;
+        constexpr int expectedTotal = workerCount * incrementsPerWorker;
+
+        std::cout << UI::CYAN << "Workers: " << workerCount
+                  << " | Operations per worker: " << incrementsPerWorker
+                  << "\n" << UI::RESET;
+        std::cout << UI::BOLD << "\n[1] BASELINE - PRIVATE COUNTERS\n" << UI::RESET;
+
         std::array<int, workerCount> results{};
         std::vector<std::thread> workers;
         workers.reserve(workerCount);
@@ -68,10 +75,32 @@ namespace SyncCore {
             total += results[i];
         }
 
-        std::cout << "\nExpected operations: " << workerCount * incrementsPerWorker
+        std::cout << "\nExpected operations: " << expectedTotal
                   << "\nCompleted operations: " << total << "\n";
+        std::cout << (total == expectedTotal ? UI::GREEN : UI::RED)
+                  << (total == expectedTotal ? "[OK] All private updates recorded.\n"
+                                             : "[ERROR] Baseline count mismatch.\n")
+                  << UI::RESET;
 
+        std::cout << UI::BOLD << "\n[2] RACE CONDITION - SHARED COUNTER\n"
+                  << UI::RESET;
+        std::cout << "Workers read, increment and write the same counter without"
+                     " protecting the complete update.\n";
         const int racedTotal = runSharedCounterRace(workerCount, incrementsPerWorker);
-        std::cout << "\nShared counter operations: " << racedTotal << "\n";
+        const int lostUpdates = expectedTotal - racedTotal;
+        std::cout << "Expected operations: " << expectedTotal
+                  << "\nShared counter operations: " << racedTotal
+                  << "\nLost operations: " << lostUpdates << "\n";
+
+        if (lostUpdates > 0) {
+            std::cout << UI::RED << "[ALERT] Race condition detected: overlapping "
+                         "updates overwrote each other.\n" << UI::RESET;
+        } else {
+            std::cout << UI::YELLOW << "[INFO] No lost updates observed in this run.\n"
+                      << UI::RESET;
+        }
+        std::cout << UI::YELLOW
+                  << "Recovery: protect the complete update with synchronization.\n"
+                  << UI::RESET;
     }
 }
